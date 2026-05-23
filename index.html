@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FocusFlow — Quebre tarefas grandes em micro ações</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography,aspect-ratio,line-clamp,container-queries"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @keyframes celebrate {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        @keyframes confetti {
+            0% { opacity: 1; transform: translateY(0) rotate(0deg); }
+            100% { opacity: 0; transform: translateY(-80px) rotate(720deg); }
+        }
+        .celebrate { animation: celebrate 0.4s ease-in-out; }
+        .confetti-particle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            animation: confetti 0.8s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-primary-50 min-h-screen font-sans">
+
+    <!-- Header -->
+    <header class="bg-white border-b-2 border-primary-900 px-4 py-3">
+        <div class="max-w-2xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-primary-200 border-2 border-primary-900 rounded-md flex items-center justify-center">
+                    <i data-lucide="zap" class="w-4 h-4 text-primary-900"></i>
+                </div>
+                <h1 class="text-lg font-bold text-primary-900">FocusFlow</h1>
+            </div>
+            <button onclick="toggleSettings()" class="p-2 hover:bg-primary-100 rounded-md transition-colors border-2 border-transparent hover:border-primary-200">
+                <i data-lucide="settings" class="w-5 h-5 text-primary-700"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-2xl mx-auto px-4 py-6 space-y-4">
+
+        <!-- Settings Panel -->
+        <section id="settings-panel" class="bg-white border-2 border-primary-900 rounded-md p-4 space-y-3 hidden">
+            <div class="flex items-center gap-2 mb-2">
+                <i data-lucide="key" class="w-4 h-4 text-primary-700"></i>
+                <h2 class="text-sm font-bold text-primary-900 uppercase tracking-wide">Configurar IA</h2>
+            </div>
+            <div>
+                <label class="text-xs font-medium text-primary-700 block mb-1">Provedor</label>
+                <select id="ai-provider" class="w-full border-2 border-primary-200 rounded-md px-3 py-2 text-sm focus:border-primary-500 focus:ring-0">
+                    <option value="openai">OpenAI (GPT)</option>
+                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="google">Google (Gemini)</option>
+                </select>
+            </div>
+            <div>
+                <label class="text-xs font-medium text-primary-700 block mb-1">API Key</label>
+                <input type="password" id="api-key" placeholder="sk-..." class="w-full border-2 border-primary-200 rounded-md px-3 py-2 text-sm focus:border-primary-500 focus:ring-0">
+            </div>
+            <button onclick="saveSettings()" class="bg-primary-200 border-2 border-primary-900 rounded-md px-4 py-2 text-sm font-bold text-primary-900 hover:bg-primary-300 transition-colors w-full">
+                Salvar
+            </button>
+        </section>
+
+        <!-- Input Section -->
+        <section id="input-section" class="bg-white border-2 border-primary-900 rounded-md p-4 space-y-3">
+            <div class="flex items-center gap-2 mb-1">
+                <i data-lucide="target" class="w-4 h-4 text-primary-700"></i>
+                <h2 class="text-sm font-bold text-primary-900 uppercase tracking-wide">Sua tarefa grande</h2>
+            </div>
+            <p class="text-xs text-primary-600">Descreva a tarefa que parece impossivel. A IA vai quebrar em micro acoes de 1-2 min.</p>
+            <textarea id="task-input" rows="4" placeholder="Ex: Organizar meu quarto inteiro, fazer a declaracao do imposto de renda, criar uma apresentacao de 20 slides..." class="w-full border-2 border-primary-200 rounded-md px-3 py-2 text-sm focus:border-primary-500 focus:ring-0 resize-none"></textarea>
+            <button onclick="breakTask()" id="break-btn" class="bg-primary-900 border-2 border-primary-900 rounded-md px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 transition-colors w-full flex items-center justify-center gap-2">
+                <i data-lucide="scissors" class="w-4 h-4"></i>
+                Quebrar em micro tarefas
+            </button>
+            <div id="loading" class="hidden flex items-center justify-center gap-2 py-3">
+                <div class="w-4 h-4 border-2 border-primary-300 border-t-primary-700 rounded-full animate-spin"></div>
+                <span class="text-sm text-primary-600">A IA esta analisando...</span>
+            </div>
+        </section>
+
+        <!-- Progress Bar -->
+        <section id="progress-section" class="hidden">
+            <div class="bg-white border-2 border-primary-900 rounded-md p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-primary-900 uppercase tracking-wide">Progresso</span>
+                    <span id="progress-text" class="text-xs font-medium text-primary-600">0/0</span>
+                </div>
+                <div class="h-3 bg-primary-100 border border-primary-200 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-primary-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between mt-2">
+                    <span class="text-xs text-primary-500 flex items-center gap-1">
+                        <i data-lucide="clock" class="w-3 h-3"></i>
+                        <span id="total-time">0:00</span> total
+                    </span>
+                    <button onclick="resetAll()" class="text-xs text-primary-400 hover:text-primary-700 flex items-center gap-1 transition-colors">
+                        <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                        Resetar
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Task List -->
+        <section id="tasks-section" class="hidden space-y-2">
+        </section>
+
+        <!-- Completion -->
+        <section id="complete-section" class="hidden">
+            <div class="bg-white border-2 border-primary-900 rounded-md p-6 text-center space-y-3">
+                <div class="w-16 h-16 bg-primary-100 border-2 border-primary-900 rounded-full mx-auto flex items-center justify-center">
+                    <i data-lucide="trophy" class="w-8 h-8 text-primary-700"></i>
+                </div>
+                <h3 class="text-lg font-bold text-primary-900">Tarefa concluida!</h3>
+                <p class="text-sm text-primary-600">Voce completou todas as micro tarefas.</p>
+                <div class="flex items-center justify-center gap-4 text-xs text-primary-500">
+                    <span class="flex items-center gap-1"><i data-lucide="check-circle" class="w-3 h-3"></i> <span id="final-count">0</span> tarefas</span>
+                    <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> <span id="final-time">0:00</span></span>
+                </div>
+                <button onclick="resetAll()" class="bg-primary-200 border-2 border-primary-900 rounded-md px-4 py-2 text-sm font-bold text-primary-900 hover:bg-primary-300 transition-colors">
+                    Nova tarefa
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // State
+        let tasks = [];
+        let currentTaskIndex = -1;
+        let timerInterval = null;
+        let taskStartTime = null;
+        let totalSeconds = 0;
+
+        // Settings
+        function toggleSettings() {
+            document.getElementById('settings-panel').classList.toggle('hidden');
+        }
+
+        function saveSettings() {
+            const provider = document.getElementById('ai-provider').value;
+            const key = document.getElementById('api-key').value.trim();
+            if (!key) return;
+            localStorage.setItem('ff_provider', provider);
+            localStorage.setItem('ff_apikey', key);
+            document.getElementById('settings-panel').classList.add('hidden');
+        }
+
+        function loadSettings() {
+            const provider = localStorage.getItem('ff_provider');
+            const key = localStorage.getItem('ff_apikey');
+            if (provider) document.getElementById('ai-provider').value = provider;
+            if (key) document.getElementById('api-key').value = key;
+        }
+
+        // AI Call
+        async function breakTask() {
+            const input = document.getElementById('task-input').value.trim();
+            if (!input) return;
+
+            const provider = localStorage.getItem('ff_provider') || 'openai';
+            const apiKey = localStorage.getItem('ff_apikey');
+            if (!apiKey) {
+                toggleSettings();
+                return;
+            }
+
+            document.getElementById('break-btn').classList.add('hidden');
+            document.getElementById('loading').classList.remove('hidden');
+
+            const prompt = `Voce e um assistente de produtividade para pessoas com TDAH. Quebre a seguinte tarefa em micro acoes MUITO pequenas e rapidas (cada uma deve levar no maximo 1-2 minutos). Seja extremamente especifico e concreto. Cada micro tarefa deve ter uma acao fisica clara. Retorne APENAS um JSON array de strings, sem explicacao. Exemplo: ["Abrir a gaveta do armario","Pegar 3 camisetas da gaveta","Dobrar a primeira camiseta"]. Tarefa: ${input}`;
+
+            try {
+                let result;
+                if (provider === 'openai') {
+                    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+                        body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }], temperature: 0.7 })
+                    });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    result = data.choices[0].message.content;
+                } else if (provider === 'anthropic') {
+                    const res = await fetch('https://api.anthropic.com/v1/messages', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+                        body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 2048, messages: [{ role: 'user', content: prompt }] })
+                    });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    result = data.content[0].text;
+                } else if (provider === 'google') {
+                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                    });
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error.message);
+                    result = data.candidates[0].content.parts[0].text;
+                }
+
+                // Parse JSON from response
+                const jsonMatch = result.match(/\[[\s\S]*\]/);
+                if (!jsonMatch) throw new Error('Formato invalido da IA');
+                tasks = JSON.parse(jsonMatch[0]).map((text, i) => ({ id: i, text, done: false, time: 0 }));
+
+                renderTasks();
+            } catch (err) {
+                alert('Erro: ' + err.message);
+            } finally {
+                document.getElementById('break-btn').classList.remove('hidden');
+                document.getElementById('loading').classList.add('hidden');
+            }
+        }
+
+        // Render
+        function renderTasks() {
+            document.getElementById('input-section').classList.add('hidden');
+            document.getElementById('progress-section').classList.remove('hidden');
+            document.getElementById('tasks-section').classList.remove('hidden');
+
+            const container = document.getElementById('tasks-section');
+            container.innerHTML = '';
+
+            tasks.forEach((task, i) => {
+                const isActive = i === currentTaskIndex;
+                const isPending = !task.done && i !== currentTaskIndex;
+                const borderClass = task.done ? 'border-primary-300 bg-primary-50' : isActive ? 'border-primary-500 bg-white shadow-sm' : 'border-primary-200 bg-white';
+
+                const div = document.createElement('div');
+                div.className = `border-2 ${borderClass} rounded-md p-3 transition-all duration-300 relative overflow-hidden`;
+                div.id = `task-${i}`;
+
+                let timerHtml = '';
+                if (isActive) {
+                    timerHtml = `<span id="active-timer" class="text-xs font-mono text-primary-500 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">0:00</span>`;
+                } else if (task.done) {
+                    timerHtml = `<span class="text-xs font-mono text-primary-400">${formatTime(task.time)}</span>`;
+                }
+
+                let actionHtml = '';
+                if (isActive) {
+                    actionHtml = `<button onclick="completeTask(${i})" class="bg-primary-500 hover:bg-primary-600 text-white rounded-md px-3 py-1.5 text-xs font-bold transition-colors flex items-center gap-1"><i data-lucide="check" class="w-3 h-3"></i> Feito!</button>`;
+                } else if (task.done) {
+                    actionHtml = `<div class="w-6 h-6 bg-primary-200 rounded-full flex items-center justify-center"><i data-lucide="check" class="w-3 h-3 text-primary-700"></i></div>`;
+                } else if (i === getNextPendingIndex()) {
+                    actionHtml = `<button onclick="startTask(${i})" class="bg-primary-900 hover:bg-primary-800 text-white rounded-md px-3 py-1.5 text-xs font-bold transition-colors flex items-center gap-1"><i data-lucide="play" class="w-3 h-3"></i> Start</button>`;
+                }
+
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="flex-shrink-0 w-6 h-6 rounded-full border-2 ${task.done ? 'border-primary-400 bg-primary-200' : isActive ? 'border-primary-500 bg-primary-100' : 'border-primary-200'} flex items-center justify-center">
+                            <span class="text-xs font-bold ${task.done ? 'text-primary-600' : 'text-primary-400'}">${i + 1}</span>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm ${task.done ? 'text-primary-400 line-through' : 'text-primary-900'} truncate">${task.text}</p>
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            ${timerHtml}
+                            ${actionHtml}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            updateProgress();
+            lucide.createIcons();
+        }
+
+        function getNextPendingIndex() {
+            if (currentTaskIndex >= 0) return -1;
+            return tasks.findIndex(t => !t.done);
+        }
+
+        function startTask(index) {
+            currentTaskIndex = index;
+            taskStartTime = Date.now();
+            timerInterval = setInterval(updateActiveTimer, 1000);
+            renderTasks();
+
+            // Scroll to active
+            document.getElementById(`task-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function updateActiveTimer() {
+            const el = document.getElementById('active-timer');
+            if (!el) return;
+            const elapsed = Math.floor((Date.now() - taskStartTime) / 1000);
+            el.textContent = formatTime(elapsed);
+        }
+
+        function completeTask(index) {
+            clearInterval(timerInterval);
+            const elapsed = Math.floor((Date.now() - taskStartTime) / 1000);
+            tasks[index].done = true;
+            tasks[index].time = elapsed;
+            totalSeconds += elapsed;
+            currentTaskIndex = -1;
+            taskStartTime = null;
+
+            // Celebrate
+            celebrate(index);
+
+            renderTasks();
+            updateTotalTime();
+
+            // Check if all done
+            if (tasks.every(t => t.done)) {
+                setTimeout(() => {
+                    document.getElementById('tasks-section').classList.add('hidden');
+                    document.getElementById('progress-section').classList.add('hidden');
+                    document.getElementById('complete-section').classList.remove('hidden');
+                    document.getElementById('final-count').textContent = tasks.length;
+                    document.getElementById('final-time').textContent = formatTime(totalSeconds);
+                    lucide.createIcons();
+                }, 1000);
+            }
+        }
+
+        function celebrate(index) {
+            const el = document.getElementById(`task-${index}`);
+            if (!el) return;
+            el.classList.add('celebrate');
+
+            // Confetti particles
+            const colors = ['#3b82f6', '#93c5fd', '#1d4ed8', '#bfdbfe', '#60a5fa'];
+            for (let i = 0; i < 8; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'confetti-particle';
+                particle.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                particle.style.left = `${30 + Math.random() * 40}%`;
+                particle.style.top = `${20 + Math.random() * 60}%`;
+                particle.style.animationDelay = `${Math.random() * 0.3}s`;
+                el.appendChild(particle);
+                setTimeout(() => particle.remove(), 1200);
+            }
+
+            setTimeout(() => el.classList.remove('celebrate'), 500);
+        }
+
+        function updateProgress() {
+            const done = tasks.filter(t => t.done).length;
+            const total = tasks.length;
+            const pct = total > 0 ? (done / total) * 100 : 0;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+            document.getElementById('progress-text').textContent = `${done}/${total}`;
+        }
+
+        function updateTotalTime() {
+            document.getElementById('total-time').textContent = formatTime(totalSeconds);
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = seconds % 60;
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function resetAll() {
+            clearInterval(timerInterval);
+            tasks = [];
+            currentTaskIndex = -1;
+            taskStartTime = null;
+            totalSeconds = 0;
+            document.getElementById('input-section').classList.remove('hidden');
+            document.getElementById('progress-section').classList.add('hidden');
+            document.getElementById('tasks-section').classList.add('hidden');
+            document.getElementById('complete-section').classList.add('hidden');
+            document.getElementById('tasks-section').innerHTML = '';
+            document.getElementById('task-input').value = '';
+        }
+
+        // Init
+        loadSettings();
+        lucide.createIcons();
+    </script>
+</body>
+</html>
